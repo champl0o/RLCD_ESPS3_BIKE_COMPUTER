@@ -82,7 +82,9 @@ static int on_dsc_disc(uint16_t conn, const struct ble_gatt_error *error,
                        uint16_t chr_val_handle, const struct ble_gatt_dsc *dsc,
                        void *arg) {
   if (error->status == 0) {
-    if (hr_cccd_handle == 0 && ble_uuid_u16(&dsc->uuid.u) == CCCD_UUID16)
+    uint16_t uuid16 = ble_uuid_u16(&dsc->uuid.u);
+    ESP_LOGI(TAG, "Descriptor handle=%u uuid16=0x%04x", dsc->handle, uuid16);
+    if (hr_cccd_handle == 0 && uuid16 == CCCD_UUID16)
       hr_cccd_handle = dsc->handle;
     return 0;
   }
@@ -93,8 +95,9 @@ static int on_dsc_disc(uint16_t conn, const struct ble_gatt_error *error,
   }
 
   if (hr_cccd_handle == 0) {
-    drop_connection(conn, "No CCCD on heart rate measurement");
-    return 0;
+    /* Some straps do not report the CCCD in discovery. */
+    hr_cccd_handle = hr_val_handle + 1;
+    ESP_LOGW(TAG, "CCCD not discovered, assuming handle %u", hr_cccd_handle);
   }
 
   const uint8_t enable_notify[2] = {0x01, 0x00};
@@ -150,9 +153,9 @@ static int on_svc_disc(uint16_t conn, const struct ble_gatt_error *error,
     return 0;
   }
 
-  int rc = ble_gattc_disc_chrs_by_uuid(conn, svc_start, hr_svc_end,
-                                       BLE_UUID16_DECLARE(HR_MEASUREMENT_UUID16),
-                                       on_chr_disc, NULL);
+  int rc = ble_gattc_disc_chrs_by_uuid(
+      conn, svc_start, hr_svc_end, BLE_UUID16_DECLARE(HR_MEASUREMENT_UUID16),
+      on_chr_disc, NULL);
   if (rc != 0)
     drop_connection(conn, "Could not start characteristic discovery");
   return 0;
@@ -213,8 +216,9 @@ static int ble_sensors_gap_event(struct ble_gap_event *event, void *arg) {
         conn_handle != BLE_HS_CONN_HANDLE_NONE)
       break;
 
-    ESP_LOGI(TAG, "Found HR sensor %02x:%02x:%02x:%02x:%02x:%02x (type %d) "
-                  "RSSI %d name '%.*s'",
+    ESP_LOGI(TAG,
+             "Found HR sensor %02x:%02x:%02x:%02x:%02x:%02x (type %d) "
+             "RSSI %d name '%.*s'",
              event->disc.addr.val[5], event->disc.addr.val[4],
              event->disc.addr.val[3], event->disc.addr.val[2],
              event->disc.addr.val[1], event->disc.addr.val[0],
