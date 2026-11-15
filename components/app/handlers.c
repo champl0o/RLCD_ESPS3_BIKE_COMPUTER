@@ -5,9 +5,10 @@
 #include "fit.h"
 #include "model.h"
 #include "navigation.h"
+#include "ota.h"
 #include "recorder.h"
-#include "sensors.h"
 #include "sdcard.h"
+#include "sensors.h"
 #include "ui.h"
 #include <stdint.h>
 
@@ -20,12 +21,14 @@ static const char *TAG = "handlers";
 static esp_timer_handle_t climate_timer;
 static esp_timer_handle_t rtc_timer;
 static esp_timer_handle_t battery_timer;
-// One-shot timers only wake the UI so the hint and banner fade out without a GPS tick.
+// One-shot timers only wake the UI so the hint and banner fade out without a
+// GPS tick.
 static esp_timer_handle_t banner_timer;
 static esp_timer_handle_t hint_timer;
 
 static esp_event_loop_handle_t loop_handle;
-static uint16_t route_hint = ROUTE_NO_HINT; // segment of the route we were on at the last fix
+static uint16_t route_hint =
+    ROUTE_NO_HINT; // segment of the route we were on at the last fix
 
 static void on_gps_event_handler(void *handler_arg, esp_event_base_t base,
                                  int32_t id, void *event_data);
@@ -40,6 +43,11 @@ static void on_hr_lost_event_handler(void *handler_arg, esp_event_base_t base,
 static void on_route_loaded_event_handler(void *handler_arg,
                                           esp_event_base_t base, int32_t id,
                                           void *event_data);
+static void on_ota_update_available_event_handler(void *handler_arg,
+                                                  esp_event_base_t base,
+                                                  int32_t id, void *event_data);
+
+static void request_ota_check(void);
 
 static void on_sensor_timer(void *arg) { ui_notify((uint32_t)(uintptr_t)arg); }
 
@@ -127,6 +135,9 @@ esp_err_t handlers_init(void) {
                                        on_hr_lost_event_handler, NULL);
   event_orchestrator_add_event_handler(APP_EVENT_ORCHESTRATOR, EVT_ROUTE_LOADED,
                                        on_route_loaded_event_handler, NULL);
+  event_orchestrator_add_event_handler(
+      APP_EVENT_ORCHESTRATOR, EVT_OTA_UPDATE_AVAILABLE,
+      on_ota_update_available_event_handler, NULL);
 
   return ESP_OK;
 }
@@ -225,9 +236,12 @@ static void on_sd_card_event_handler(void *handler_arg, esp_event_base_t base,
     bool sd_mounted = sd_card_is_mounted();
 
     model_set_sd_mounted(sd_mounted);
+
     sensors_update_sd_usage();
-    if (sd_mounted)
+    if (sd_mounted) {
+      request_ota_check();
       route_sd_start(on_route_loader_done);
+    }
     if (!sd_mounted) {
       if (model_paused())
         trip_break(); // ending a pause must not leak into moving_time
@@ -254,7 +268,8 @@ static void on_button_event_handler(void *handler_arg, esp_event_base_t base,
 
     note_press();
     if (model_summary()) {
-      // "any key: continue": the press that closes the summary does nothing else.
+      // "any key: continue": the press that closes the summary does nothing
+      // else.
       model_set_summary(false);
       trip_break();
       ui_notify(UI_REDRAW);
@@ -282,7 +297,8 @@ static void on_button_event_handler(void *handler_arg, esp_event_base_t base,
         ESP_LOGW(TAG, "Failed to queue recording start");
         show_banner(BANNER_START_FAILED);
       } else if (!model_recording()) {
-        // The recorder ignores a second start, so totals are reset only on a real one.
+        // The recorder ignores a second start, so totals are reset only on a
+        // real one.
         trip_reset();
         model_set_recording(true);
       }
@@ -356,5 +372,37 @@ static void on_hr_lost_event_handler(void *handler_arg, esp_event_base_t base,
     model_clear_hr();
     ui_notify(UI_REDRAW);
     ESP_LOGI(TAG, "HR sensor lost");
+  }
+}
+
+static void request_ota_check(void) {
+  ota_context_t ctx = {.sd_mounted = sd_card_is_mounted()};
+  model_get_battery(NULL, &ctx.battery_pct, &ctx.battery_valid);
+
+  bool rec, paused;
+  model_get_recording_paused_summary(&rec, &paused, NULL);
+  ctx.recording_or_paused = rec || paused;
+
+  check_ota_update_available(&ctx, on_ota_update_available_handler);
+}
+
+void on_ota_update_available_handler(void) {
+  esp_err_t err = esp_event_post_to(loop_handle, APP_EVENT_ORCHESTRATOR,
+                                    EVT_OTA_UPDATE_AVAILABLE, NULL, 0, 0);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "Failed to post OTA update event: %s", esp_err_to_name(err));
+  }
+}
+
+static void on_ota_update_available_event_handler(void *handler_arg,
+                                                  esp_event_base_t base,
+                                                  int32_t id,
+                                                  void *event_data) {
+  if (id == EVT_OTA_UPDATE_AVAILABLE) {
+    ESP_LOGI(TAG, "OTA update available");
+    model_set_update_available(true);
+
+    ui_notify(UI_REDRAW);
+    ESP_LOGI(TAG, "OTA update available event handled");
   }
 }

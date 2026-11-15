@@ -10,10 +10,10 @@
 #define COURSE_MIN_KMH 3.0f // below this the GPS course jumps around
 
 static screen_data_t data = {0};
-static trail_t trail; // breadcrumbs of this ride, guarded by data_mutex
-static int64_t last_press_us;      // 0 — never pressed
-static int64_t boot_grace_end_us;  // the hint is always visible until this time
-static int64_t banner_until_us;    // when the start-error banner fades
+static trail_t trail;         // breadcrumbs of this ride, guarded by data_mutex
+static int64_t last_press_us; // 0 — never pressed
+static int64_t boot_grace_end_us; // the hint is always visible until this time
+static int64_t banner_until_us;   // when the start-error banner fades
 
 // rtos-related synchronization primitives and event handling
 static SemaphoreHandle_t data_mutex;
@@ -59,6 +59,12 @@ void model_snapshot(screen_data_t *out) {
   unlock_data_mutex();
 }
 
+void model_set_update_available(bool available) {
+  lock_data_mutex();
+  data.update_available = available;
+  unlock_data_mutex();
+}
+
 void model_set_climate(float temp_c, float humidity_pct, bool valid) {
   lock_data_mutex();
   data.temp_c = temp_c;
@@ -73,6 +79,17 @@ void model_set_battery(int mv, int pct, bool valid) {
   data.battery_mv = mv;
   data.battery_pct = pct;
   data.battery_valid = valid;
+  unlock_data_mutex();
+}
+
+void model_get_battery(int *mv, int *pct, bool *valid) {
+  lock_data_mutex();
+  if (mv)
+    *mv = data.battery_mv;
+  if (pct)
+    *pct = data.battery_pct;
+  if (valid)
+    *valid = data.battery_valid;
   unlock_data_mutex();
 }
 
@@ -192,6 +209,18 @@ bool model_summary(void) {
   bool summary = data.summary;
   unlock_data_mutex();
   return summary;
+}
+
+void model_get_recording_paused_summary(bool *recording, bool *paused,
+                                        bool *summary) {
+  lock_data_mutex();
+  if (recording)
+    *recording = data.recording;
+  if (paused)
+    *paused = data.paused;
+  if (summary)
+    *summary = data.summary;
+  unlock_data_mutex();
 }
 
 void model_apply_gps(const gps_data_t *gps, const trip_t *trip_data) {

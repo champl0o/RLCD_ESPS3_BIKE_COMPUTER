@@ -12,7 +12,9 @@ typedef enum {
   SCREEN_COUNT
 } current_screen_t;
 
-#define MAP_ZOOM_LEVELS 3 /* scale steps on the map screen, see map_screen.c */
+#define MAP_ZOOM_LEVELS                                                        \
+  3 /* scale steps on the map screen, see map_screen.c                         \
+     */
 
 typedef struct {
   /* Climate */
@@ -28,6 +30,7 @@ typedef struct {
 
   /* System */
   uint32_t uptime_s;
+  bool update_available;
 
   /* BLE data*/
   uint16_t hr_bpm;
@@ -49,10 +52,10 @@ typedef struct {
   /* The ride from the UI's point of view: what to show, not how to count it. */
   bool recording;
   bool paused;
-  bool summary;               /* show the summary after stopping */
-  banner_t banner;            /* start-error banner, BANNER_NONE means none */
-  ride_ui_state_t ui_state;   /* derived in model_snapshot */
-  bool hint_visible;          /* derived in model_snapshot */
+  bool summary;             /* show the summary after stopping */
+  banner_t banner;          /* start-error banner, BANNER_NONE means none */
+  ride_ui_state_t ui_state; /* derived in model_snapshot */
+  bool hint_visible;        /* derived in model_snapshot */
 
   /* GPS + ride */
   bool gps_valid;
@@ -65,17 +68,19 @@ typedef struct {
   float speed_kmh;
   float max_speed_kmh;
   double average_speed;
-  double dist_m; /* distance and moving time are always valid — they are accumulated */
+  double dist_m; /* distance and moving time are always valid — they are
+                    accumulated */
   uint32_t moving_s;
 
-  /* Position and direction for the map: the last known fix stays after the signal is lost.
-   * The course is kept when we stop (it is not reliable at walking speed), so that the
-   * map does not spin at a red light. */
+  /* Position and direction for the map: the last known fix stays after the
+   * signal is lost. The course is kept when we stop (it is not reliable at
+   * walking speed), so that the map does not spin at a red light. */
   bool pos_known;
   bool course_known;
   float course_deg;
 
-  /* Route from GPX (route_loaded), and where we are relative to it (route_on). */
+  /* Route from GPX (route_loaded), and where we are relative to it (route_on).
+   */
   bool route_loaded;
   bool route_on;
   float route_total_m, route_remaining_m, route_off_m, route_bearing_deg;
