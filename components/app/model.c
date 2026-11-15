@@ -122,6 +122,14 @@ void model_set_sd_mounted(bool mounted) {
   unlock_data_mutex();
 }
 
+void model_set_sd_usage(uint64_t total_bytes, uint64_t used_bytes, bool valid) {
+  lock_data_mutex();
+  data.sd_total_bytes = total_bytes;
+  data.sd_used_bytes = used_bytes;
+  data.sd_usage_valid = valid;
+  unlock_data_mutex();
+}
+
 bool model_sd_mounted(void) {
   bool mounted;
 

@@ -38,6 +38,9 @@ typedef struct {
 
   /* SD */
   bool sd_mounted;
+  bool sd_usage_valid;
+  uint64_t sd_total_bytes;
+  uint64_t sd_used_bytes;
 
   /* RTC */
   bool rtc_valid;

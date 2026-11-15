@@ -3,7 +3,7 @@
 
 void draw_detailed_screen(u8g2_t *u8g2, const screen_data_t *d)
 {
-    const int row_h = 24;
+    const int row_h = 22;
     char buf[32];
     int n = 1; /* running number of the data row */
 
@@ -92,6 +92,16 @@ void draw_detailed_screen(u8g2_t *u8g2, const screen_data_t *d)
     else
         snprintf(buf, sizeof(buf), "--");
     draw_row_bar(u8g2, n++, "BATTERY", buf, top + 16, d->battery_valid ? d->battery_pct : 0);
+    top += row_h;
+
+    if (d->sd_usage_valid && d->sd_total_bytes > 0) {
+        snprintf(buf, sizeof(buf), "%.1f/%.1f GB", d->sd_used_bytes / 1e9, d->sd_total_bytes / 1e9);
+        draw_row_bar(u8g2, n++, "SD CARD", buf, top + 16,
+                     (int)(d->sd_used_bytes * 100 / d->sd_total_bytes));
+    } else {
+        snprintf(buf, sizeof(buf), "--");
+        draw_row(u8g2, n++, "SD CARD", buf, top + 16);
+    }
 
     draw_bottom_strip(u8g2, d, SCREEN_DETAILED);
 }

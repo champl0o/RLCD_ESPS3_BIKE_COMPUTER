@@ -65,8 +65,10 @@ void app_main(void) {
       sensors_update_climate();
     if (bits & UI_TICK_RTC)
       sensors_update_rtc();
-    if (bits & UI_TICK_BATTERY)
+    if (bits & UI_TICK_BATTERY) {
       sensors_update_battery();
+      sensors_update_sd_usage();
+    }
 
     ui_draw_current_screen();
 

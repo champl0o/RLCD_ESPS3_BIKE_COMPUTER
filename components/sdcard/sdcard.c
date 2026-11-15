@@ -112,6 +112,21 @@ esp_err_t sd_card_unmount(void) {
   return ret;
 }
 
+esp_err_t sd_card_get_usage(uint64_t *total_bytes, uint64_t *used_bytes) {
+  esp_err_t err = require_mounted();
+  if (err != ESP_OK)
+    return err;
+
+  uint64_t total, free_bytes;
+  err = esp_vfs_fat_info(sd_card_config.name, &total, &free_bytes);
+  if (err != ESP_OK)
+    return err;
+
+  *total_bytes = total;
+  *used_bytes = total - free_bytes;
+  return ESP_OK;
+}
+
 esp_err_t sd_card_read_file(const char *path, uint8_t *buffer,
                             size_t buffer_size) {
   esp_err_t err = require_mounted();

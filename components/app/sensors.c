@@ -5,6 +5,7 @@
 #include "model.h"
 #include <battery.h>
 #include <monitor_rtc.h>
+#include <sdcard.h>
 #include <shtc3.h>
 
 #define I2C_SDA_GPIO 13
@@ -99,6 +100,12 @@ void sensors_update_battery(void) {
   bool valid = battery_read_mv(battery, &mv) == ESP_OK;
   int pct = valid ? battery_percent_from_mv(mv) : -1;
   model_set_battery(mv, pct, valid);
+}
+
+void sensors_update_sd_usage(void) {
+  uint64_t total = 0, used = 0;
+  bool valid = sd_card_get_usage(&total, &used) == ESP_OK;
+  model_set_sd_usage(total, used, valid);
 }
 
 void sensors_set_date_time_from_gps(void) {

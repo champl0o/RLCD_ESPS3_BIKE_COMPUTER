@@ -6,6 +6,7 @@
 #include "model.h"
 #include "navigation.h"
 #include "recorder.h"
+#include "sensors.h"
 #include "sdcard.h"
 #include "ui.h"
 #include <stdint.h>
@@ -224,6 +225,7 @@ static void on_sd_card_event_handler(void *handler_arg, esp_event_base_t base,
     bool sd_mounted = sd_card_is_mounted();
 
     model_set_sd_mounted(sd_mounted);
+    sensors_update_sd_usage();
     if (sd_mounted)
       route_sd_start(on_route_loader_done);
     if (!sd_mounted) {
