@@ -15,6 +15,7 @@ typedef enum {
   EVT_SD_MOUNTED,
   EVT_HR_UPDATED,
   EVT_HR_LOST,
+  EVT_ROUTE_LOADED, /* payload: bool ok */
 } app_event_id_t;
 
 esp_err_t event_orchestrator_init(void);

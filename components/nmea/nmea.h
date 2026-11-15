@@ -15,6 +15,8 @@ typedef struct
     uint16_t year;
     double lat_deg, lon_deg;
     float speed_kmh;
+    bool course_valid; /* field 8 present and in [0, 360) */
+    float course_deg;  /* true course over ground, 0 = north, clockwise */
 } nmea_rmc_t;
 
 typedef struct

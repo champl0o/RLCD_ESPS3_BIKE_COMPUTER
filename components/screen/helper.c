@@ -1,4 +1,5 @@
 #include "helper.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -294,7 +295,7 @@ void draw_status_bar(u8g2_t *u8g2, const screen_data_t *d)
 /* Three tabs with names: the active one is inverted, the next one (where KEY leads) has ">". */
 void draw_page_tabs(u8g2_t *u8g2, current_screen_t current)
 {
-    static const char *names[SCREEN_COUNT] = {"MAIN", "DATA", "MAP"};
+    static const char *names[SCREEN_COUNT] = {"MAIN", "DATA", "MAP", "ROUTE"};
     const int W = u8g2_GetDisplayWidth(u8g2);
     const int H = u8g2_GetDisplayHeight(u8g2);
     const int gap = 4;
@@ -394,4 +395,21 @@ void draw_bottom_strip(u8g2_t *u8g2, const screen_data_t *d, current_screen_t cu
         draw_hint_strip(u8g2, hint);
     else
         draw_page_tabs(u8g2, current);
+}
+
+void draw_arrow(u8g2_t *u8g2, int cx, int cy, int size, float deg)
+{
+    const float a = deg * 0.01745329252f;
+    const float s = sinf(a), c = cosf(a);
+    /* in screen space: tip ahead, two wings behind, a notch in the tail */
+    const float pts[4][2] = {{0.f, -1.f}, {0.75f, 0.9f}, {0.f, 0.45f}, {-0.75f, 0.9f}};
+    int x[4], y[4];
+    for (int i = 0; i < 4; i++)
+    {
+        float px = pts[i][0] * (float)size, py = pts[i][1] * (float)size;
+        x[i] = cx + (int)lroundf(px * c - py * s);
+        y[i] = cy + (int)lroundf(px * s + py * c);
+    }
+    u8g2_DrawTriangle(u8g2, x[0], y[0], x[1], y[1], x[2], y[2]);
+    u8g2_DrawTriangle(u8g2, x[0], y[0], x[2], y[2], x[3], y[3]);
 }

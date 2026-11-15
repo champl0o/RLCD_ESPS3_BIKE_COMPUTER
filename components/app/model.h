@@ -1,6 +1,7 @@
 #pragma once
 #include "esp_err.h"
 #include "gps.h"
+#include "route.h"
 #include "screen.h"
 #include "trip.h"
 #include <stdbool.h>
@@ -32,3 +33,10 @@ void model_set_rtc_synced(bool);
 bool model_fit_time(uint32_t *out);
 bool model_gps_time_for_rtc(struct tm *out);
 current_screen_t model_current_screen(void);
+
+/* Map and route. */
+void model_set_route(bool loaded, float total_m);
+void model_set_route_nav(const route_nav_t *nav); /* NULL: not on a route (no route or no fix) */
+void model_trail_copy(trail_t *out);
+void model_cycle_map_zoom(void);
+

@@ -54,6 +54,21 @@ static inline void bm_canvas_line(void *ctx, int x0, int y0, int x1, int y1) {
   bm_line((map_bitmap_t *)ctx, x0, y0, x1, y1);
 }
 
+/* The same line in white (pixel = 0): the core of a cased route line. */
+static inline void bm_canvas_line_white(void *ctx, int x0, int y0, int x1, int y1) {
+  map_bitmap_t *bm = ctx;
+  int dx = abs(x1 - x0), dy = -abs(y1 - y0);
+  int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  int err = dx + dy;
+  for (;;) {
+    if (x0 >= 0 && y0 >= 0 && x0 < bm->w && y0 < bm->h) bm->px[(size_t)y0 * bm->w + x0] = 0;
+    if (x0 == x1 && y0 == y1) break;
+    int e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
 /* ---- packing ---- */
 
 static inline size_t bm_row_bytes(const map_bitmap_t *bm) {

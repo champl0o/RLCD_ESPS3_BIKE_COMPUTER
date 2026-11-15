@@ -8,8 +8,11 @@ typedef enum {
   SCREEN_MINIMAL = 0,
   SCREEN_DETAILED,
   SCREEN_MAP,
+  SCREEN_ROUTE,
   SCREEN_COUNT
 } current_screen_t;
+
+#define MAP_ZOOM_LEVELS 3 /* scale steps on the map screen, see map_screen.c */
 
 typedef struct {
   /* Climate */
@@ -61,6 +64,20 @@ typedef struct {
   double average_speed;
   double dist_m; /* distance and moving time are always valid — they are accumulated */
   uint32_t moving_s;
+
+  /* Position and direction for the map: the last known fix stays after the signal is lost.
+   * The course is kept when we stop (it is not reliable at walking speed), so that the
+   * map does not spin at a red light. */
+  bool pos_known;
+  bool course_known;
+  float course_deg;
+
+  /* Route from GPX (route_loaded), and where we are relative to it (route_on). */
+  bool route_loaded;
+  bool route_on;
+  float route_total_m, route_remaining_m, route_off_m, route_bearing_deg;
+
+  uint8_t map_zoom; /* index into the map scale table in map_screen.c */
 
   current_screen_t current_screen;
 } screen_data_t;

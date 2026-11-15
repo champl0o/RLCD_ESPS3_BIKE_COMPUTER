@@ -1,5 +1,9 @@
 #include "ui.h"
 #include "esp_timer.h"
+#include "map_screen.h"
+#include "map_sd.h"
+#include "navigation.h"
+#include "route_screen.h"
 #include <stdint.h>
 
 #define SCREEN_TAG "screen"
@@ -10,6 +14,17 @@ static TaskHandle_t ui_task_handle = NULL;
 
 void ui_init_screen(void) {
   screen_init();
+
+  map_sd_init();
+  const map_screen_sources_t map_sources = {
+      .load = map_sd_loader(),
+      .load_ctx = map_sd_loader_ctx(),
+      .route = route_sd_get,
+      .trail_copy = model_trail_copy,
+      .invalidate = map_sd_invalidate,
+  };
+  map_screen_init(&map_sources);
+  route_screen_init(route_sd_get);
 
   ui_task_handle = xTaskGetCurrentTaskHandle();
 }

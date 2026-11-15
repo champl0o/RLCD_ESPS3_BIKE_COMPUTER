@@ -6,6 +6,7 @@
 #include "map_screen.h"
 #include "minimal_screen.h"
 #include "ride_screens.h"
+#include "route_screen.h"
 #include <stdio.h>
 
 u8g2_t u8g2;
@@ -34,6 +35,9 @@ static void render(const screen_data_t *d, current_screen_t screen) {
     break;
   case SCREEN_MAP:
     draw_map_screen(&u8g2, d);
+    break;
+  case SCREEN_ROUTE:
+    draw_route_screen(&u8g2, d);
     break;
   case SCREEN_DETAILED:
   default:

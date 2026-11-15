@@ -7,8 +7,10 @@
 // screen
 #define HR_STALE_US 5000000 // 5 seconds without a packet
 #define FIT_HR_MAX 254      // 255 is FIT_INVALID_UINT8
+#define COURSE_MIN_KMH 3.0f // below this the GPS course jumps around
 
 static screen_data_t data = {0};
+static trail_t trail; // breadcrumbs of this ride, guarded by data_mutex
 static int64_t last_press_us;      // 0 — never pressed
 static int64_t boot_grace_end_us;  // the hint is always visible until this time
 static int64_t banner_until_us;    // when the start-error banner fades
@@ -35,6 +37,8 @@ esp_err_t model_init(void) {
     return ESP_FAIL;
   }
   data.current_screen = SCREEN_MINIMAL;
+  data.map_zoom = 1;
+  trail_init(&trail);
   boot_grace_end_us = esp_timer_get_time() + UI_HINT_AT_BOOT_US;
 
   return ESP_OK;
@@ -201,6 +205,14 @@ void model_apply_gps(const gps_data_t *gps, const trip_t *trip_data) {
   data.lat_deg = gps->lat;
   data.lon_deg = gps->lon;
   data.speed_kmh = gps->speed_kmh;
+  data.pos_known = true;
+  trail_add(&trail, gps->lat, gps->lon);
+
+  // Course over ground is noise at walking speed: keep the last good one.
+  if (gps->course_valid && gps->speed_kmh >= COURSE_MIN_KMH) {
+    data.course_known = true;
+    data.course_deg = gps->course_deg;
+  }
 
   data.utc_day = gps->day;
   data.utc_month = gps->month;
@@ -287,4 +299,36 @@ current_screen_t model_current_screen(void) {
 
 static bool hr_is_fresh(const screen_data_t *d, int64_t now_us) {
   return d->hr_valid && (now_us - d->hr_updated_us) < HR_STALE_US;
+}
+
+void model_set_route(bool loaded, float total_m) {
+  lock_data_mutex();
+  data.route_loaded = loaded;
+  data.route_total_m = total_m;
+  if (!loaded)
+    data.route_on = false;
+  unlock_data_mutex();
+}
+
+void model_set_route_nav(const route_nav_t *nav) {
+  lock_data_mutex();
+  data.route_on = nav && nav->valid;
+  if (data.route_on) {
+    data.route_remaining_m = nav->remaining_m;
+    data.route_off_m = nav->off_route_m;
+    data.route_bearing_deg = nav->bearing_deg;
+  }
+  unlock_data_mutex();
+}
+
+void model_trail_copy(trail_t *out) {
+  lock_data_mutex();
+  *out = trail;
+  unlock_data_mutex();
+}
+
+void model_cycle_map_zoom(void) {
+  lock_data_mutex();
+  data.map_zoom = (uint8_t)((data.map_zoom + 1) % MAP_ZOOM_LEVELS);
+  unlock_data_mutex();
 }

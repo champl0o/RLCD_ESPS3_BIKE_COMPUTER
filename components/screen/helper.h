@@ -55,3 +55,7 @@ void draw_hint_strip(u8g2_t *u8g2, const char *text);
 /* Bottom strip: the hint when it is time to show it (screen_data_t.hint_visible),
  * otherwise the page tabs. */
 void draw_bottom_strip(u8g2_t *u8g2, const screen_data_t *d, current_screen_t current);
+
+/* Filled arrow of half-size `size` pointing `deg` clockwise from "up" (0 = up,
+ * 90 = right), centred on (cx, cy). Draws in the current draw colour. */
+void draw_arrow(u8g2_t *u8g2, int cx, int cy, int size, float deg);

@@ -4,6 +4,7 @@
 #include "event_orchestrator.h"
 #include "fit.h"
 #include "model.h"
+#include "navigation.h"
 #include "recorder.h"
 #include "sdcard.h"
 #include "ui.h"
@@ -23,6 +24,7 @@ static esp_timer_handle_t banner_timer;
 static esp_timer_handle_t hint_timer;
 
 static esp_event_loop_handle_t loop_handle;
+static uint16_t route_hint = ROUTE_NO_HINT; // segment of the route we were on at the last fix
 
 static void on_gps_event_handler(void *handler_arg, esp_event_base_t base,
                                  int32_t id, void *event_data);
@@ -34,6 +36,9 @@ static void on_hr_event_handler(void *handler_arg, esp_event_base_t base,
                                 int32_t id, void *event_data);
 static void on_hr_lost_event_handler(void *handler_arg, esp_event_base_t base,
                                      int32_t id, void *event_data);
+static void on_route_loaded_event_handler(void *handler_arg,
+                                          esp_event_base_t base, int32_t id,
+                                          void *event_data);
 
 static void on_sensor_timer(void *arg) { ui_notify((uint32_t)(uintptr_t)arg); }
 
@@ -119,6 +124,8 @@ esp_err_t handlers_init(void) {
                                        on_hr_event_handler, NULL);
   event_orchestrator_add_event_handler(APP_EVENT_ORCHESTRATOR, EVT_HR_LOST,
                                        on_hr_lost_event_handler, NULL);
+  event_orchestrator_add_event_handler(APP_EVENT_ORCHESTRATOR, EVT_ROUTE_LOADED,
+                                       on_route_loaded_event_handler, NULL);
 
   return ESP_OK;
 }
@@ -148,6 +155,17 @@ static void on_gps_event_handler(void *handler_arg, esp_event_base_t base,
 
     model_apply_gps(gps_data, trip_data);
 
+    // Position on the route: searched here, outside the model lock.
+    const route_t *route = route_sd_get();
+    if (route && gps_data->valid) {
+      route_nav_t nav;
+      route_locate(route, gps_data->lat, gps_data->lon, route_hint, &nav);
+      if (nav.valid)
+        route_hint = nav.segment;
+      model_set_route_nav(&nav);
+    } else {
+      model_set_route_nav(NULL);
+    }
 
     uint32_t timestamp = 0;
     bool has_time = model_fit_time(&timestamp);
@@ -171,6 +189,27 @@ static void on_gps_event_handler(void *handler_arg, esp_event_base_t base,
   }
 }
 
+// Runs in the route loader task: only posts, like every driver callback.
+static void on_route_loader_done(bool ok) {
+  esp_err_t err = esp_event_post_to(loop_handle, APP_EVENT_ORCHESTRATOR,
+                                    EVT_ROUTE_LOADED, &ok, sizeof ok, 0);
+  if (err != ESP_OK)
+    ESP_LOGW(TAG, "Failed to post route event: %s", esp_err_to_name(err));
+}
+
+static void on_route_loaded_event_handler(void *handler_arg,
+                                          esp_event_base_t base, int32_t id,
+                                          void *event_data) {
+  if (id == EVT_ROUTE_LOADED) {
+    const route_t *route = route_sd_get();
+    const bool ok = *(bool *)event_data && route;
+    model_set_route(ok, ok ? route_length_m(route) : 0.f);
+    route_hint = ROUTE_NO_HINT;
+    ui_notify(UI_REDRAW);
+    ESP_LOGI(TAG, "Route %s", ok ? "loaded" : "not available");
+  }
+}
+
 void on_sd_card_mounted_handler(void *arg) {
   esp_err_t err = esp_event_post_to(loop_handle, APP_EVENT_ORCHESTRATOR,
                                     EVT_SD_MOUNTED, NULL, 0, 0);
@@ -185,6 +224,8 @@ static void on_sd_card_event_handler(void *handler_arg, esp_event_base_t base,
     bool sd_mounted = sd_card_is_mounted();
 
     model_set_sd_mounted(sd_mounted);
+    if (sd_mounted)
+      route_sd_start(on_route_loader_done);
     if (!sd_mounted) {
       if (model_paused())
         trip_break(); // ending a pause must not leak into moving_time

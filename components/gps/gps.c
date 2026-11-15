@@ -48,6 +48,8 @@ static void apply_rmc(const nmea_rmc_t *r, gps_cb_t cb) {
   current_gps_data.lat = r->lat_deg;
   current_gps_data.lon = r->lon_deg;
   current_gps_data.speed_kmh = r->speed_kmh;
+  current_gps_data.course_valid = r->course_valid;
+  current_gps_data.course_deg = r->course_deg;
   current_gps_data.hh = r->hh;
   current_gps_data.mm = r->mm;
   current_gps_data.ss = r->ss;

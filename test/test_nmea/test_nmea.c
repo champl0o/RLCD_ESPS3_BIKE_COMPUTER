@@ -103,6 +103,35 @@ void test_rmc_rejects_bad_input_and_leaves_output_untouched(void) {
   TEST_ASSERT_DOUBLE_WITHIN(1e-9, 1.5, r.lat_deg);
 }
 
+void test_rmc_course_is_parsed_in_degrees(void) {
+  nmea_rmc_t r;
+  TEST_ASSERT_TRUE(nmea_parse_rmc(RMC_FIX, &r));
+  TEST_ASSERT_TRUE(r.course_valid);
+  TEST_ASSERT_FLOAT_WITHIN(0.01, 84.4, r.course_deg);
+}
+
+void test_rmc_course_zero_is_valid_north_but_empty_is_unknown(void) {
+  nmea_rmc_t r;
+  TEST_ASSERT_TRUE(nmea_parse_rmc("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,000.0,230394,003.1,W*62", &r));
+  TEST_ASSERT_TRUE(r.course_valid);
+  TEST_ASSERT_FLOAT_WITHIN(0.01, 0.0, r.course_deg);
+  TEST_ASSERT_TRUE(nmea_parse_rmc(RMC_NO_TIME, &r)); /* empty course field */
+  TEST_ASSERT_FALSE(r.course_valid);
+}
+
+void test_rmc_course_out_of_range_or_garbage_is_invalid(void) {
+  nmea_rmc_t r;
+  TEST_ASSERT_TRUE(nmea_parse_rmc("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,359.9,230394,003.1,W*64", &r));
+  TEST_ASSERT_FLOAT_WITHIN(0.01, 359.9, r.course_deg);
+  TEST_ASSERT_TRUE(r.course_valid);
+  TEST_ASSERT_TRUE(nmea_parse_rmc("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,360.0,230394,003.1,W*67", &r));
+  TEST_ASSERT_FALSE(r.course_valid);
+  TEST_ASSERT_TRUE(nmea_parse_rmc("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,abc,230394,003.1,W*2C", &r));
+  TEST_ASSERT_FALSE(r.course_valid);
+  TEST_ASSERT_TRUE(nmea_parse_rmc("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,-5.0,230394,003.1,W*4A", &r));
+  TEST_ASSERT_FALSE(r.course_valid);
+}
+
 void test_rmc_rejects_overlong_line(void) {
   char line[200];
   memset(line, 'A', sizeof(line) - 1);
@@ -166,6 +195,9 @@ int main(void) {
   RUN_TEST(test_rmc_fix_without_latitude_is_rejected);
   RUN_TEST(test_rmc_rejects_bad_input_and_leaves_output_untouched);
   RUN_TEST(test_rmc_rejects_overlong_line);
+  RUN_TEST(test_rmc_course_is_parsed_in_degrees);
+  RUN_TEST(test_rmc_course_zero_is_valid_north_but_empty_is_unknown);
+  RUN_TEST(test_rmc_course_out_of_range_or_garbage_is_invalid);
   RUN_TEST(test_gga_good_hdop_is_a_fix);
   RUN_TEST(test_gga_high_hdop_is_not_a_fix);
   RUN_TEST(test_gga_without_fix_reports_quality_zero);

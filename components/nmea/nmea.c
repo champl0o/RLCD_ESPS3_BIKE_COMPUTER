@@ -109,6 +109,19 @@ bool nmea_parse_rmc(const char *line, nmea_rmc_t *out)
         r.lat_deg = to_deg(field(parts, 3), field(parts, 4));
         r.lon_deg = to_deg(field(parts, 5), field(parts, 6));
         r.speed_kmh = atof(field(parts, 7)) * KMH_MULTIPLIER / 1.944f; /* knots → km/h */
+
+        /* an empty field means "unknown", not 0 degrees */
+        const char *c = field(parts, 8);
+        if (c[0])
+        {
+            char *end;
+            double v = strtod(c, &end);
+            if (*end == '\0' && v >= 0.0 && v < 360.0)
+            {
+                r.course_valid = true;
+                r.course_deg = (float)v;
+            }
+        }
     }
 
     *out = r;

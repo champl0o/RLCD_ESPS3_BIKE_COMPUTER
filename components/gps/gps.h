@@ -18,6 +18,8 @@ typedef struct {
   int satellites;
   float hdop;
   float speed_kmh;
+  bool course_valid;
+  float course_deg;
   double lat, lon;
 
   double dist_km;

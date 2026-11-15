@@ -914,6 +914,322 @@ void test_render_into_bitmap_draws_expected_pixels(void) {
   TEST_ASSERT_FALSE(bm_get(&bm, 150, 199));
 }
 
+
+/* ---------- heading (rotation) ---------- */
+
+void test_render_heading_east_up_turns_a_west_east_street_vertical(void) {
+  src_ctx_t sc = {0};
+  recorder_t rec;
+  tile_one_feature(&sc, 0, TX0, TY0, BKM_CLASS_STREET, 0, 2048, 4095, 2048);
+  map_view_t v = view_at_world(tile_center(TX0), tile_center(TY0), 1.0);
+  v.heading_deg = 90.f;
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &rec, NULL));
+  TEST_ASSERT_EQUAL_INT(1, rec.n);
+  TEST_ASSERT_EQUAL_INT(SCREEN_W / 2, rec.lines[0].x0);
+  TEST_ASSERT_EQUAL_INT(SCREEN_W / 2, rec.lines[0].x1);
+  /* the east end goes to the top, the west end to the bottom */
+  TEST_ASSERT_EQUAL_INT(SCREEN_H - 1, rec.lines[0].y0);
+  TEST_ASSERT_EQUAL_INT(0, rec.lines[0].y1);
+}
+
+void test_render_heading_east_up_puts_north_on_the_left(void) {
+  src_ctx_t sc = {0};
+  recorder_t rec;
+  /* vertical line through the centre: from 100 units north to 100 south */
+  tile_one_feature(&sc, 0, TX0, TY0, BKM_CLASS_STREET, 2048, 1948, 2048, 2148);
+  map_view_t v = view_at_world(tile_center(TX0), tile_center(TY0), 1.0);
+  v.heading_deg = 90.f;
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &rec, NULL));
+  TEST_ASSERT_EQUAL_INT(1, rec.n);
+  TEST_ASSERT_EQUAL_INT(50, rec.lines[0].x0);  /* north end: left of the centre */
+  TEST_ASSERT_EQUAL_INT(250, rec.lines[0].x1); /* south end: right */
+  TEST_ASSERT_EQUAL_INT(200, rec.lines[0].y0);
+}
+
+void test_render_heading_south_up_mirrors_both_axes(void) {
+  src_ctx_t sc = {0};
+  recorder_t rec;
+  /* vertical line 100 units east of the centre, from 100 above to 100 below */
+  tile_one_feature(&sc, 0, TX0, TY0, BKM_CLASS_STREET, 2148, 1948, 2148, 2148);
+  map_view_t v = view_at_world(tile_center(TX0), tile_center(TY0), 1.0);
+  v.heading_deg = 180.f;
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &rec, NULL));
+  TEST_ASSERT_EQUAL_INT(1, rec.n);
+  TEST_ASSERT_EQUAL_INT(50, rec.lines[0].x0);  /* 150 - 100 */
+  TEST_ASSERT_EQUAL_INT(300, rec.lines[0].y0); /* 200 + 100 */
+  TEST_ASSERT_EQUAL_INT(100, rec.lines[0].y1);
+}
+
+void test_render_heading_360_and_720_equal_north_up(void) {
+  src_ctx_t sc = {0};
+  recorder_t a, b;
+  tile_one_feature(&sc, 0, TX0, TY0, BKM_CLASS_STREET, 2148, 1948, 2148, 2148);
+  map_view_t v = view_at_world(tile_center(TX0), tile_center(TY0), 1.0);
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &a, NULL));
+  v.heading_deg = 720.f;
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &b, NULL));
+  TEST_ASSERT_EQUAL_INT(a.n, b.n);
+  TEST_ASSERT_EQUAL_INT(a.lines[0].x0, b.lines[0].x0);
+  TEST_ASSERT_EQUAL_INT(a.lines[0].y1, b.lines[0].y1);
+  v.heading_deg = -270.f; /* = 90 */
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &b, NULL));
+  TEST_ASSERT_TRUE(b.lines[0].y0 == 100 || b.lines[0].y0 == 99 || b.lines[0].y0 == 101);
+}
+
+void test_render_non_finite_heading_is_an_argument_error(void) {
+  src_ctx_t sc = {0};
+  recorder_t rec;
+  map_view_t v = view_at_world(tile_center(TX0), tile_center(TY0), 1.0);
+  v.heading_deg = NAN;
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, render_with(&v, &sc, &rec, NULL));
+  v.heading_deg = INFINITY;
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, render_with(&v, &sc, &rec, NULL));
+  TEST_ASSERT_EQUAL_INT(0, sc.calls);
+}
+
+void test_render_rotated_view_loads_the_tiles_under_the_corners(void) {
+  src_ctx_t sc = {0};
+  recorder_t rec;
+  /* a street in the tile to the right of the centre tile, near its left edge */
+  tile_one_feature(&sc, 0, TX0 + 1, TY0, BKM_CLASS_STREET, 20, 4000, 20, 4095);
+  /* centre 180 units short of the shared corner of four tiles: the north-up
+     screen (+-150, +-200) touches only two tiles, a turned one (radius 250) also the third */
+  map_view_t v = view_at_world((double)(TX0 + 1) * BKM_TILE_UNITS - 180.0,
+                               (double)(TY0 + 1) * BKM_TILE_UNITS - 180.0, 1.0);
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &rec, NULL));
+  TEST_ASSERT_EQUAL_INT(2, sc.calls);
+  memset(&sc.calls, 0, sizeof sc.calls);
+  v.heading_deg = 30.f;
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &rec, NULL));
+  /* box = 4 tiles; the diagonal one is 254.6 > 250 units away and is skipped */
+  TEST_ASSERT_EQUAL_INT(3, sc.calls);
+  for (int i = 0; i < sc.calls; i++)
+    TEST_ASSERT_FALSE(sc.asked_x[i] == TX0 + 1 && sc.asked_y[i] == TY0 + 1);
+}
+
+void test_render_rotated_lines_stay_inside_the_canvas(void) {
+  src_ctx_t sc = {0};
+  recorder_t rec;
+  tile_one_feature(&sc, 0, TX0, TY0, BKM_CLASS_HIGHWAY, 0, 0, 4095, 4095);
+  map_view_t v = view_at_world(tile_center(TX0), tile_center(TY0), 1.0);
+  for (float h = 0.f; h < 360.f; h += 17.f) {
+    v.heading_deg = h;
+    TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &rec, NULL));
+    for (int i = 0; i < rec.n && i < 512; i++) {
+      TEST_ASSERT_TRUE(rec.lines[i].x0 >= 0 && rec.lines[i].x0 < SCREEN_W);
+      TEST_ASSERT_TRUE(rec.lines[i].x1 >= 0 && rec.lines[i].x1 < SCREEN_W);
+      TEST_ASSERT_TRUE(rec.lines[i].y0 >= 0 && rec.lines[i].y0 < SCREEN_H);
+      TEST_ASSERT_TRUE(rec.lines[i].y1 >= 0 && rec.lines[i].y1 < SCREEN_H);
+    }
+  }
+}
+
+/* ---------- overlays: route and trail ---------- */
+
+typedef struct {
+  double lat[8], lon[8];
+  int n;
+  int hole; /* index for which the callback says "no point", or -1 */
+} path_t;
+
+static bool path_get(void *ctx, uint32_t i, double *lat, double *lon) {
+  path_t *p = ctx;
+  if ((int)i == p->hole || (int)i >= p->n) return false;
+  *lat = p->lat[i];
+  *lon = p->lon[i];
+  return true;
+}
+
+static map_canvas_t canvas_for(recorder_t *rec) {
+  map_canvas_t cv = {rec, SCREEN_W, SCREEN_H, rec_line};
+  rec->n = 0;
+  return cv;
+}
+
+static bool has_line(const recorder_t *r, int x0, int y0, int x1, int y1) {
+  for (int i = 0; i < r->n && i < 512; i++)
+    if (r->lines[i].x0 == x0 && r->lines[i].y0 == y0 && r->lines[i].x1 == x1 &&
+        r->lines[i].y1 == y1) return true;
+  return false;
+}
+
+void test_path_route_is_drawn_with_a_wide_brush_at_the_right_pixels(void) {
+  recorder_t rec;
+  map_canvas_t cv = canvas_for(&rec);
+  map_view_t v = {49.8397, 24.0297, 1.0f, 0.f};
+  const double mdeg = 111194.93;
+  path_t p = {.n = 2, .hole = -1};
+  p.lat[0] = v.lat - 100.0 / mdeg; p.lon[0] = v.lon; /* 100 m south */
+  p.lat[1] = v.lat + 100.0 / mdeg; p.lon[1] = v.lon; /* 100 m north */
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_ROUTE, path_get, &p, 2));
+  TEST_ASSERT_EQUAL_INT(13, rec.n); /* the 5-pixel brush: 13 lines per segment */
+  TEST_ASSERT_TRUE(has_line(&rec, SCREEN_W / 2, 300, SCREEN_W / 2, 100));
+}
+
+void test_path_route_core_is_a_single_thin_line(void) {
+  recorder_t rec;
+  map_canvas_t cv = canvas_for(&rec);
+  map_view_t v = {49.8397, 24.0297, 1.0f, 0.f};
+  path_t p = {.n = 2, .hole = -1};
+  p.lat[0] = v.lat - 100.0 / 111194.93; p.lon[0] = v.lon;
+  p.lat[1] = v.lat + 100.0 / 111194.93; p.lon[1] = v.lon;
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_ROUTE_CORE, path_get, &p, 2));
+  TEST_ASSERT_EQUAL_INT(1, rec.n);
+  TEST_ASSERT_TRUE(has_line(&rec, SCREEN_W / 2, 300, SCREEN_W / 2, 100));
+}
+
+void test_path_route_band_is_five_pixels_wide(void) {
+  recorder_t rec;
+  map_canvas_t cv = canvas_for(&rec);
+  map_view_t v = {49.8397, 24.0297, 1.0f, 0.f};
+  path_t p = {.n = 2, .hole = -1};
+  p.lat[0] = v.lat - 100.0 / 111194.93; p.lon[0] = v.lon;
+  p.lat[1] = v.lat + 100.0 / 111194.93; p.lon[1] = v.lon;
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_ROUTE, path_get, &p, 2));
+  int minx = 1000, maxx = -1;
+  for (int i = 0; i < rec.n; i++) {
+    if (rec.lines[i].x0 < minx) minx = rec.lines[i].x0;
+    if (rec.lines[i].x0 > maxx) maxx = rec.lines[i].x0;
+  }
+  TEST_ASSERT_EQUAL_INT(SCREEN_W / 2 - 2, minx);
+  TEST_ASSERT_EQUAL_INT(SCREEN_W / 2 + 2, maxx);
+}
+
+void test_path_east_with_heading_east_goes_up(void) {
+  recorder_t rec;
+  map_canvas_t cv = canvas_for(&rec);
+  map_view_t v = {49.8397, 24.0297, 1.0f, 90.f};
+  const double mlon = 111194.93 * cos(49.8397 * 3.14159265358979 / 180.0);
+  path_t p = {.n = 2, .hole = -1};
+  p.lat[0] = v.lat; p.lon[0] = v.lon;                    /* here */
+  p.lat[1] = v.lat; p.lon[1] = v.lon + 50.0 / mlon;      /* 50 m east */
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_ROUTE, path_get, &p, 2));
+  TEST_ASSERT_TRUE(has_line(&rec, SCREEN_W / 2, SCREEN_H / 2, SCREEN_W / 2, SCREEN_H / 2 - 50));
+}
+
+void test_path_and_tile_agree_on_where_a_point_is(void) {
+  src_ctx_t sc = {0};
+  recorder_t tile_rec, path_rec;
+  /* the tile has a vertical street 100 units east of the centre, y 1948..2148 */
+  tile_one_feature(&sc, 0, TX0, TY0, BKM_CLASS_STREET, 2148, 1948, 2148, 2148);
+  map_view_t v = view_at_world(tile_center(TX0), tile_center(TY0), 1.0);
+  TEST_ASSERT_EQUAL(MAP_OK, render_with(&v, &sc, &tile_rec, NULL));
+  path_t p = {.n = 2, .hole = -1};
+  TEST_ASSERT_TRUE(map_latlon(tile_center(TX0) + 100, tile_center(TY0) - 100, MAP_ZOOM, &p.lat[0], &p.lon[0]));
+  TEST_ASSERT_TRUE(map_latlon(tile_center(TX0) + 100, tile_center(TY0) + 100, MAP_ZOOM, &p.lat[1], &p.lon[1]));
+  map_canvas_t cv = canvas_for(&path_rec);
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_TRAIL, path_get, &p, 2));
+  TEST_ASSERT_TRUE(path_rec.n > 0);
+  /* the street line runs 100 units (= px) east, the trail must sit on it +-1 px */
+  for (int i = 0; i < path_rec.n; i++) {
+    TEST_ASSERT_INT_WITHIN(1, tile_rec.lines[0].x0, path_rec.lines[i].x0);
+    TEST_ASSERT_INT_WITHIN(1, tile_rec.lines[0].x1, path_rec.lines[i].x1);
+  }
+}
+
+void test_path_trail_is_dotted(void) {
+  recorder_t rec;
+  map_canvas_t cv = canvas_for(&rec);
+  map_view_t v = {49.8397, 24.0297, 1.0f, 0.f};
+  path_t p = {.n = 2, .hole = -1};
+  p.lat[0] = v.lat - 90.0 / 111194.93; p.lon[0] = v.lon;
+  p.lat[1] = v.lat + 90.0 / 111194.93; p.lon[1] = v.lon;
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_TRAIL, path_get, &p, 2));
+  /* 180 px, period 6 (2 on, 4 off): 30 dashes, no dash longer than 2 px (+1 for rounding) */
+  TEST_ASSERT_TRUE(rec.n >= 28 && rec.n <= 31);
+  for (int i = 0; i < rec.n; i++)
+    TEST_ASSERT_TRUE(abs(rec.lines[i].y1 - rec.lines[i].y0) <= 3);
+}
+
+void test_path_gap_or_nan_point_is_not_joined(void) {
+  recorder_t rec;
+  map_canvas_t cv = canvas_for(&rec);
+  map_view_t v = {49.8397, 24.0297, 1.0f, 0.f};
+  path_t p = {.n = 3, .hole = 1};
+  for (int i = 0; i < 3; i++) { p.lat[i] = v.lat + (i - 1) * 50.0 / 111194.93; p.lon[i] = v.lon; }
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_ROUTE, path_get, &p, 3));
+  TEST_ASSERT_EQUAL_INT(0, rec.n); /* nothing connects 0 and 2 */
+  p.hole = -1;
+  p.lat[1] = NAN;
+  cv = canvas_for(&rec);
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_ROUTE, path_get, &p, 3));
+  TEST_ASSERT_EQUAL_INT(0, rec.n);
+}
+
+void test_path_rejects_bad_arguments(void) {
+  recorder_t rec;
+  map_canvas_t cv = canvas_for(&rec);
+  map_view_t v = {49.8397, 24.0297, 1.0f, 0.f};
+  path_t p = {.n = 0, .hole = -1};
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_ROUTE, path_get, &p, 0));
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, map_draw_path(NULL, &cv, MAP_PATH_ROUTE, path_get, &p, 0));
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, map_draw_path(&v, NULL, MAP_PATH_ROUTE, path_get, &p, 0));
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, map_draw_path(&v, &cv, MAP_PATH_ROUTE, NULL, &p, 0));
+  map_view_t bad = v; bad.m_per_px = 0.f;
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, map_draw_path(&bad, &cv, MAP_PATH_ROUTE, path_get, &p, 0));
+  bad = v; bad.heading_deg = NAN;
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, map_draw_path(&bad, &cv, MAP_PATH_ROUTE, path_get, &p, 0));
+  bad = v; bad.lat = 89.5;
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, map_draw_path(&bad, &cv, MAP_PATH_ROUTE, path_get, &p, 0));
+  bad = v; bad.lon = NAN;
+  TEST_ASSERT_EQUAL(MAP_ERR_ARG, map_draw_path(&bad, &cv, MAP_PATH_ROUTE, path_get, &p, 0));
+}
+
+void test_path_far_away_never_gives_the_canvas_out_of_range_coordinates(void) {
+  recorder_t rec;
+  map_canvas_t cv = canvas_for(&rec);
+  map_view_t v = {49.8397, 24.0297, 4.0f, 33.f};
+  path_t p = {.n = 4, .hole = -1};
+  double la[4] = {-80, 80, 10, 49.8397}, lo[4] = {-170, 170, 24.0297, 24.1};
+  for (int i = 0; i < 4; i++) { p.lat[i] = la[i]; p.lon[i] = lo[i]; }
+  TEST_ASSERT_EQUAL(MAP_OK, map_draw_path(&v, &cv, MAP_PATH_ROUTE, path_get, &p, 4));
+  for (int i = 0; i < rec.n && i < 512; i++) {
+    TEST_ASSERT_TRUE(rec.lines[i].x0 >= 0 && rec.lines[i].x0 < SCREEN_W);
+    TEST_ASSERT_TRUE(rec.lines[i].x1 >= 0 && rec.lines[i].x1 < SCREEN_W);
+    TEST_ASSERT_TRUE(rec.lines[i].y0 >= 0 && rec.lines[i].y0 < SCREEN_H);
+    TEST_ASSERT_TRUE(rec.lines[i].y1 >= 0 && rec.lines[i].y1 < SCREEN_H);
+  }
+}
+
+void test_project_centre_is_the_middle_of_the_canvas(void) {
+  map_view_t v = {49.8397, 24.0297, 4.0f, 0.f};
+  float x, y;
+  TEST_ASSERT_TRUE(map_project(&v, SCREEN_W, SCREEN_H, v.lat, v.lon, &x, &y));
+  TEST_ASSERT_FLOAT_WITHIN(0.01, SCREEN_W / 2.0, x);
+  TEST_ASSERT_FLOAT_WITHIN(0.01, SCREEN_H / 2.0, y);
+}
+
+void test_project_north_is_up_and_scale_is_metres_per_pixel(void) {
+  map_view_t v = {49.8397, 24.0297, 2.0f, 0.f};
+  float x, y;
+  /* 100 m north, 40 m east => 50 px up, 20 px right at 2 m/px */
+  double mlon = 111194.93 * cos(v.lat * 3.14159265358979 / 180.0);
+  TEST_ASSERT_TRUE(map_project(&v, SCREEN_W, SCREEN_H, v.lat + 100.0 / 111194.93,
+                               v.lon + 40.0 / mlon, &x, &y));
+  TEST_ASSERT_FLOAT_WITHIN(0.5, SCREEN_W / 2.0 + 20.0, x);
+  TEST_ASSERT_FLOAT_WITHIN(0.5, SCREEN_H / 2.0 - 50.0, y);
+}
+
+void test_project_follows_the_heading(void) {
+  map_view_t v = {49.8397, 24.0297, 1.0f, 90.f};
+  float x, y;
+  TEST_ASSERT_TRUE(map_project(&v, SCREEN_W, SCREEN_H, v.lat + 30.0 / 111194.93, v.lon, &x, &y));
+  /* heading east up: north is on the left */
+  TEST_ASSERT_FLOAT_WITHIN(0.5, SCREEN_W / 2.0 - 30.0, x);
+  TEST_ASSERT_FLOAT_WITHIN(0.5, SCREEN_H / 2.0, y);
+}
+
+void test_project_rejects_bad_arguments(void) {
+  map_view_t v = {49.8397, 24.0297, 4.0f, 0.f};
+  float x, y;
+  TEST_ASSERT_FALSE(map_project(NULL, SCREEN_W, SCREEN_H, 49, 24, &x, &y));
+  TEST_ASSERT_FALSE(map_project(&v, 0, SCREEN_H, 49, 24, &x, &y));
+  TEST_ASSERT_FALSE(map_project(&v, SCREEN_W, SCREEN_H, NAN, 24, &x, &y));
+  TEST_ASSERT_FALSE(map_project(&v, SCREEN_W, SCREEN_H, 49, 24, NULL, &y));
+  v.m_per_px = -1.f;
+  TEST_ASSERT_FALSE(map_project(&v, SCREEN_W, SCREEN_H, 49, 24, &x, &y));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_bkm_open_empty_tile);
@@ -967,5 +1283,25 @@ int main(void) {
   RUN_TEST(test_bitmap_crc32_and_adler32_known_vectors);
   RUN_TEST(test_bitmap_png_has_valid_structure_and_pixels);
   RUN_TEST(test_render_into_bitmap_draws_expected_pixels);
+  RUN_TEST(test_render_heading_east_up_turns_a_west_east_street_vertical);
+  RUN_TEST(test_render_heading_east_up_puts_north_on_the_left);
+  RUN_TEST(test_render_heading_south_up_mirrors_both_axes);
+  RUN_TEST(test_render_heading_360_and_720_equal_north_up);
+  RUN_TEST(test_render_non_finite_heading_is_an_argument_error);
+  RUN_TEST(test_render_rotated_view_loads_the_tiles_under_the_corners);
+  RUN_TEST(test_render_rotated_lines_stay_inside_the_canvas);
+  RUN_TEST(test_path_route_is_drawn_with_a_wide_brush_at_the_right_pixels);
+  RUN_TEST(test_path_route_core_is_a_single_thin_line);
+  RUN_TEST(test_path_route_band_is_five_pixels_wide);
+  RUN_TEST(test_path_east_with_heading_east_goes_up);
+  RUN_TEST(test_path_and_tile_agree_on_where_a_point_is);
+  RUN_TEST(test_path_trail_is_dotted);
+  RUN_TEST(test_path_gap_or_nan_point_is_not_joined);
+  RUN_TEST(test_path_rejects_bad_arguments);
+  RUN_TEST(test_path_far_away_never_gives_the_canvas_out_of_range_coordinates);
+  RUN_TEST(test_project_centre_is_the_middle_of_the_canvas);
+  RUN_TEST(test_project_north_is_up_and_scale_is_metres_per_pixel);
+  RUN_TEST(test_project_follows_the_heading);
+  RUN_TEST(test_project_rejects_bad_arguments);
   return UNITY_END();
 }

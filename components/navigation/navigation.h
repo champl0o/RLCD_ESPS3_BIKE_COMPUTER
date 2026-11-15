@@ -1,4 +1,4 @@
 #pragma once
 
-void navigation_init(void);
-void navigation_poll(void);
+#include "route.h"
+#include "route_sd.h"
