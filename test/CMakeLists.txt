@@ -3,8 +3,8 @@
 #   cmake -S test -B build-test && cmake --build build-test && ctest --test-dir build-test --output-on-failure
 #
 # Each test_<name>/test_<name>.c includes the .c under test directly, so every
-# test is one executable. Unity comes from ESP-IDF (IDF_PATH), pass
-# -DUNITY_DIR=<path to unity/src> to use another copy.
+# test is one executable. Unity (MIT, v2.6.0) is vendored in test/unity, so no
+# ESP-IDF environment is needed.
 cmake_minimum_required(VERSION 3.16)
 project(host_tests C)
 
@@ -14,12 +14,7 @@ set(CMAKE_C_STANDARD 11)
 add_compile_options(-Wall)
 add_compile_definitions(UNITY_INCLUDE_DOUBLE)
 
-if(NOT UNITY_DIR)
-  if(NOT DEFINED ENV{IDF_PATH})
-    message(FATAL_ERROR "Set IDF_PATH (. ~/.espressif/tools/activate_idf_*.sh) or pass -DUNITY_DIR")
-  endif()
-  set(UNITY_DIR "$ENV{IDF_PATH}/components/unity/unity/src")
-endif()
+set(UNITY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/unity)
 
 add_library(unity STATIC ${UNITY_DIR}/unity.c)
 target_include_directories(unity PUBLIC ${UNITY_DIR})
