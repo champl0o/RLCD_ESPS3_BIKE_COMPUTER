@@ -7,8 +7,8 @@ on:
 
 jobs:
     host-tests:
+        # Plain ubuntu: cmake and gcc are preinstalled, Unity is vendored in test/unity.
         runs-on: ubuntu-latest
-        container: espressif/idf:v6.1
         steps:
             - uses: actions/checkout@v4
 
