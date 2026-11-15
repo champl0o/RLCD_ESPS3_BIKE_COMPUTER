@@ -6,43 +6,26 @@ on:
     pull_request:
 
 jobs:
-    native-tests:
+    host-tests:
         runs-on: ubuntu-latest
+        container: espressif/idf:v6.1
         steps:
             - uses: actions/checkout@v4
-            - uses: actions/setup-python@v5
-              with:
-                  python-version: "3.12"
 
-            - name: Cache PlatformIO
-              uses: actions/cache@v4
-              with:
-                  path: |
-                      ~/.platformio
-                      ~/.cache/pip
-                  key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
-
-            - run: pip install platformio
-
-            - name: Run Unit Tests (native)
-              run: pio test -e native
+            - name: Run unit tests (host)
+              run: |
+                  cmake -S test -B build-test
+                  cmake --build build-test
+                  ctest --test-dir build-test --output-on-failure
 
     firmware-build:
         runs-on: ubuntu-latest
+        container: espressif/idf:v6.1
         steps:
             - uses: actions/checkout@v4
-            - uses: actions/setup-python@v5
-              with:
-                  python-version: "3.12"
 
-            - name: Cache PlatformIO
-              uses: actions/cache@v4
-              with:
-                  path: |
-                      ~/.platformio
-                  key: pio-esp32-${{ hashFiles('platformio.ini') }}
-
-            - run: pip install platformio
-
-            - name: Build Firmware
-              run: pio run -e esp32-s3-devkitc1-n16r8
+            - name: Build firmware
+              run: |
+                  . $IDF_PATH/export.sh
+                  idf.py set-target esp32s3
+                  idf.py build

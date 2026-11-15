@@ -3,6 +3,7 @@
 .piolibdeps/
 
 build/
+build-test/
 managed_components/
 dependencies.lock
 sdkconfig
