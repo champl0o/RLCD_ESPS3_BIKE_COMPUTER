@@ -292,10 +292,10 @@ void draw_status_bar(u8g2_t *u8g2, const screen_data_t *d)
         draw_hazard(u8g2, 0, 24, W, 6, 8);
 }
 
-/* Three tabs with names: the active one is inverted, the next one (where KEY leads) has ">". */
+/* Tabs with names: the active one is inverted, the next one (where KEY leads) has ">". */
 void draw_page_tabs(u8g2_t *u8g2, current_screen_t current)
 {
-    static const char *names[SCREEN_COUNT] = {"MAIN", "DATA", "MAP", "ROUTE"};
+    static const char *names[SCREEN_COUNT] = {"MAIN", "DATA", "MAP", "ROUTE", "GPS"};
     const int W = u8g2_GetDisplayWidth(u8g2);
     const int H = u8g2_GetDisplayHeight(u8g2);
     const int gap = 4;

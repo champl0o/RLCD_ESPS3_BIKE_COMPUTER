@@ -66,6 +66,40 @@ void test_summary_always_shows_its_hint(void) {
   TEST_ASSERT_TRUE(ui_hint_visible(UI_RIDE_SUMMARY, 500 * S, 10 * S, 0));
 }
 
+/* A cold start needs 4 satellites, so the top 4 are averaged and a missing
+ * one counts as 0: one strong satellite is not a good signal. */
+void test_top_snr_averages_the_four_strongest(void) {
+  const int8_t snr[] = {38, -1, 22, 41, 17, 30};
+  TEST_ASSERT_EQUAL_INT(32, ui_gps_top_snr(snr, 6)); /* (41+38+30+22)/4 */
+}
+
+void test_top_snr_counts_missing_satellites_as_zero(void) {
+  const int8_t snr[] = {40, -1};
+  TEST_ASSERT_EQUAL_INT(10, ui_gps_top_snr(snr, 2));
+  TEST_ASSERT_EQUAL_INT(0, ui_gps_top_snr(snr, 0));
+}
+
+void test_gps_signal_grades(void) {
+  TEST_ASSERT_EQUAL(GPS_SIGNAL_NO_DATA, ui_gps_signal(false, 45));
+  TEST_ASSERT_EQUAL(GPS_SIGNAL_NO_SATS, ui_gps_signal(true, 0));
+  TEST_ASSERT_EQUAL(GPS_SIGNAL_ALL_WEAK, ui_gps_signal(true, 19));
+  TEST_ASSERT_EQUAL(GPS_SIGNAL_WEAK, ui_gps_signal(true, 20));
+  TEST_ASSERT_EQUAL(GPS_SIGNAL_WEAK, ui_gps_signal(true, 29));
+  TEST_ASSERT_EQUAL(GPS_SIGNAL_OK, ui_gps_signal(true, 30));
+}
+
+void test_gps_signal_texts(void) {
+  TEST_ASSERT_EQUAL_STRING("NO NMEA: wiring, baud, power",
+                           ui_gps_signal_text(GPS_SIGNAL_NO_DATA));
+  TEST_ASSERT_EQUAL_STRING("NO SATELLITES TRACKED",
+                           ui_gps_signal_text(GPS_SIGNAL_NO_SATS));
+  TEST_ASSERT_EQUAL_STRING("ALL WEAK: jamming or no sky?",
+                           ui_gps_signal_text(GPS_SIGNAL_ALL_WEAK));
+  TEST_ASSERT_EQUAL_STRING("WEAK: sky view, antenna",
+                           ui_gps_signal_text(GPS_SIGNAL_WEAK));
+  TEST_ASSERT_EQUAL_STRING("SIGNAL OK", ui_gps_signal_text(GPS_SIGNAL_OK));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_hints_per_state);
@@ -78,5 +112,9 @@ int main(void) {
   RUN_TEST(test_hint_hidden_when_nothing_ever_pressed);
   RUN_TEST(test_hint_hidden_for_a_press_from_the_future);
   RUN_TEST(test_summary_always_shows_its_hint);
+  RUN_TEST(test_top_snr_averages_the_four_strongest);
+  RUN_TEST(test_top_snr_counts_missing_satellites_as_zero);
+  RUN_TEST(test_gps_signal_grades);
+  RUN_TEST(test_gps_signal_texts);
   return UNITY_END();
 }

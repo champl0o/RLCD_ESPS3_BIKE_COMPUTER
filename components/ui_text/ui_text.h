@@ -37,3 +37,25 @@ const char *ui_banner_reason(banner_t banner);
  * a press. last_press_us == 0 means "never pressed". */
 bool ui_hint_visible(ride_ui_state_t state, int64_t now_us,
                      int64_t boot_grace_end_us, int64_t last_press_us);
+
+/* GPS screen: a rough grade of the signal from the strongest satellites.
+ * Thresholds are C/N0 in dB-Hz: open sky gives 35..50; below ~30 a cold start
+ * hardly decodes the orbit data; below ~20 on every satellite at once the sky
+ * is blocked or someone is jamming L1. */
+#define UI_GPS_TOP_SATS 4 /* a fix needs 4 satellites */
+#define UI_GPS_SNR_OK 30
+#define UI_GPS_SNR_ALL_WEAK 20
+
+typedef enum {
+  GPS_SIGNAL_NO_DATA = 0, /* no good NMEA sentence lately */
+  GPS_SIGNAL_NO_SATS,     /* data flows, but nothing is tracked */
+  GPS_SIGNAL_ALL_WEAK,
+  GPS_SIGNAL_WEAK,
+  GPS_SIGNAL_OK,
+} gps_signal_t;
+
+/* Average SNR of the UI_GPS_TOP_SATS strongest; a missing satellite counts
+ * as 0, so one strong satellite does not look like a good signal. */
+int ui_gps_top_snr(const int8_t *snr, int n);
+gps_signal_t ui_gps_signal(bool nmea_alive, int top_snr);
+const char *ui_gps_signal_text(gps_signal_t signal);

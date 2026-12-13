@@ -13,6 +13,14 @@
 #define GGA_BAD_HDOP                                                           \
   "$GPGGA,123519,4807.038,N,01131.000,E,1,03,5.2,545.4,M,46.9,M,,*42"
 #define GGA_NO_FIX "$GPGGA,123519,,,,,0,00,99.9,,M,,M,,*7C"
+#define GSV_FIRST                                                              \
+  "$GPGSV,2,1,05,02,45,120,38,05,30,200,,13,10,050,22,15,70,300,41*73"
+#define GSV_LAST "$GPGSV,2,2,05,29,05,330,17*44"
+/* NMEA 4.10 adds a signal ID after the last satellite. */
+#define GSV_LAST_SIGNAL_ID "$GPGSV,2,2,05,29,05,330,17,1*59"
+#define GSV_NONE "$GPGSV,1,1,00*79"
+#define GSA_3D "$GPGSA,A,3,02,15,13,,,,,,,,,,2.1,1.2,1.7*30"
+#define GSA_NO_FIX "$GPGSA,A,1,,,,,,,,,,,,,99.99,99.99,99.99*30"
 #define GN_RMC                                                                 \
   "$GNRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*74"
 
@@ -181,6 +189,73 @@ void test_gn_talker_is_accepted(void) {
   TEST_ASSERT_TRUE(nmea_parse_rmc(GN_RMC, &r));
 }
 
+void test_gsv_reads_four_satellites_and_empty_snr_is_not_tracked(void) {
+  nmea_gsv_t g;
+  TEST_ASSERT_TRUE(nmea_parse_gsv(GSV_FIRST, &g));
+  TEST_ASSERT_EQUAL_UINT8(2, g.total_msgs);
+  TEST_ASSERT_EQUAL_UINT8(1, g.msg_num);
+  TEST_ASSERT_EQUAL_UINT8(5, g.sats_in_view);
+  TEST_ASSERT_EQUAL_UINT8(4, g.count);
+  TEST_ASSERT_EQUAL_UINT8(2, g.sats[0].prn);
+  TEST_ASSERT_EQUAL_INT8(38, g.sats[0].snr);
+  TEST_ASSERT_EQUAL_UINT8(5, g.sats[1].prn);
+  TEST_ASSERT_EQUAL_INT8(-1, g.sats[1].snr);
+  TEST_ASSERT_EQUAL_UINT8(15, g.sats[3].prn);
+  TEST_ASSERT_EQUAL_INT8(41, g.sats[3].snr);
+}
+
+void test_gsv_last_message_holds_only_the_rest(void) {
+  nmea_gsv_t g;
+  TEST_ASSERT_TRUE(nmea_parse_gsv(GSV_LAST, &g));
+  TEST_ASSERT_EQUAL_UINT8(2, g.msg_num);
+  TEST_ASSERT_EQUAL_UINT8(1, g.count);
+  TEST_ASSERT_EQUAL_UINT8(29, g.sats[0].prn);
+  TEST_ASSERT_EQUAL_INT8(17, g.sats[0].snr);
+}
+
+void test_gsv_signal_id_is_not_taken_for_a_satellite(void) {
+  nmea_gsv_t g;
+  TEST_ASSERT_TRUE(nmea_parse_gsv(GSV_LAST_SIGNAL_ID, &g));
+  TEST_ASSERT_EQUAL_UINT8(1, g.count);
+}
+
+void test_gsv_with_no_satellites_in_view(void) {
+  nmea_gsv_t g;
+  TEST_ASSERT_TRUE(nmea_parse_gsv(GSV_NONE, &g));
+  TEST_ASSERT_EQUAL_UINT8(0, g.sats_in_view);
+  TEST_ASSERT_EQUAL_UINT8(0, g.count);
+}
+
+void test_gsv_rejects_bad_input(void) {
+  nmea_gsv_t g;
+  TEST_ASSERT_FALSE(nmea_parse_gsv(RMC_FIX, &g));
+  TEST_ASSERT_FALSE(nmea_parse_gsv(NULL, &g));
+  TEST_ASSERT_FALSE(nmea_parse_gsv("$GPGSV,2,2,05,29,05,330,17*00", &g));
+}
+
+void test_gsa_lists_satellites_used_in_the_fix(void) {
+  nmea_gsa_t g;
+  TEST_ASSERT_TRUE(nmea_parse_gsa(GSA_3D, &g));
+  TEST_ASSERT_EQUAL_UINT8(3, g.fix_type);
+  TEST_ASSERT_EQUAL_UINT8(3, g.used_count);
+  TEST_ASSERT_EQUAL_UINT8(2, g.used_prn[0]);
+  TEST_ASSERT_EQUAL_UINT8(15, g.used_prn[1]);
+  TEST_ASSERT_EQUAL_UINT8(13, g.used_prn[2]);
+}
+
+void test_gsa_without_fix_uses_nothing(void) {
+  nmea_gsa_t g;
+  TEST_ASSERT_TRUE(nmea_parse_gsa(GSA_NO_FIX, &g));
+  TEST_ASSERT_EQUAL_UINT8(1, g.fix_type);
+  TEST_ASSERT_EQUAL_UINT8(0, g.used_count);
+}
+
+void test_gsa_rejects_bad_input(void) {
+  nmea_gsa_t g;
+  TEST_ASSERT_FALSE(nmea_parse_gsa(GSV_FIRST, &g));
+  TEST_ASSERT_FALSE(nmea_parse_gsa(NULL, &g));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_checksum_accepts_canonical_sentence);
@@ -203,5 +278,13 @@ int main(void) {
   RUN_TEST(test_gga_without_fix_reports_quality_zero);
   RUN_TEST(test_gga_rejects_bad_input);
   RUN_TEST(test_gn_talker_is_accepted);
+  RUN_TEST(test_gsv_reads_four_satellites_and_empty_snr_is_not_tracked);
+  RUN_TEST(test_gsv_last_message_holds_only_the_rest);
+  RUN_TEST(test_gsv_signal_id_is_not_taken_for_a_satellite);
+  RUN_TEST(test_gsv_with_no_satellites_in_view);
+  RUN_TEST(test_gsv_rejects_bad_input);
+  RUN_TEST(test_gsa_lists_satellites_used_in_the_fix);
+  RUN_TEST(test_gsa_without_fix_uses_nothing);
+  RUN_TEST(test_gsa_rejects_bad_input);
   return UNITY_END();
 }

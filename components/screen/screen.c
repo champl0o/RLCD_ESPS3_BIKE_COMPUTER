@@ -1,6 +1,7 @@
 #include "screen.h"
 
 #include "detailed_screen.h"
+#include "gps_screen.h"
 #include "esp_timer.h"
 #include "helper.h"
 #include "map_screen.h"
@@ -38,6 +39,9 @@ static void render(const screen_data_t *d, current_screen_t screen) {
     break;
   case SCREEN_ROUTE:
     draw_route_screen(&u8g2, d);
+    break;
+  case SCREEN_GPS:
+    draw_gps_screen(&u8g2, d);
     break;
   case SCREEN_DETAILED:
   default:

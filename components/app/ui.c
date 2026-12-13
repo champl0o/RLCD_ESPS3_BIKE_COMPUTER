@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "esp_timer.h"
+#include "gps.h"
 #include "map_screen.h"
 #include "map_sd.h"
 #include "navigation.h"
@@ -11,6 +12,32 @@
 static uint32_t frame = 0;
 
 static TaskHandle_t ui_task_handle = NULL;
+
+/* The GPS screen reads the receiver directly: the diagnostics matter exactly
+ * when there is no fix and the GPS callback stays quiet. */
+_Static_assert(SCREEN_GPS_SATS == GPS_MAX_SATS, "GPS screen bars != satellites");
+
+static void fill_gps_diag(screen_data_t *s) {
+  gps_diag_t g;
+  gps_get_diag(&g);
+
+  s->nmea_alive = g.alive;
+  s->rmc_status = g.rmc_status;
+  s->gga_quality = g.gga_quality;
+  s->fix_type = g.fix_type;
+  s->sats_in_view = g.sats_in_view;
+  s->sats_used = g.sats_used;
+  s->sat_count = g.sat_count;
+  for (int i = 0; i < g.sat_count; i++) {
+    s->sat_prn[i] = g.sats[i].prn;
+    s->sat_snr[i] = g.sats[i].snr;
+    s->sat_used[i] = g.sats[i].used;
+  }
+  s->nmea_ok = g.sentences_ok;
+  s->nmea_bad = g.checksum_errors;
+  s->ttff_known = g.first_fix_us != 0;
+  s->ttff_s = (uint32_t)(g.first_fix_us / 1000000LL);
+}
 
 void ui_init_screen(void) {
   screen_init();
@@ -71,6 +98,7 @@ void ui_draw_current_screen(void) {
 #endif
 
   snapshot.uptime_s = (uint32_t)(esp_timer_get_time() / 1000000LL);
+  fill_gps_diag(&snapshot);
 
   int64_t dt =
       screen_draw(&snapshot, snapshot.current_screen); // draw current later

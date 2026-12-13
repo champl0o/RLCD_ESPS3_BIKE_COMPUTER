@@ -4,7 +4,7 @@
 #include <string.h>
 
 #define NMEA_MAX_LEN 96 /* standard: at most 82 characters */
-#define MAX_FIELDS 15
+#define MAX_FIELDS 22 /* GSV: header + 3 + 4 satellites x 4 + signal ID */
 
 static int hex_digit(char c)
 {
@@ -143,6 +143,60 @@ bool nmea_parse_gga(const char *line, nmea_gga_t *out)
         g.fix = false;
     else
         g.fix = true;
+
+    *out = g;
+    return true;
+}
+
+bool nmea_parse_gsv(const char *line, nmea_gsv_t *out)
+{
+    char buf[NMEA_MAX_LEN];
+    char *parts[MAX_FIELDS] = {0};
+    if (!split(line, "$GPGSV", buf, parts) || !parts[3])
+        return false;
+
+    nmea_gsv_t g = {0};
+    g.total_msgs = atoi(field(parts, 1));
+    g.msg_num = atoi(field(parts, 2));
+    g.sats_in_view = atoi(field(parts, 3));
+    if (g.msg_num < 1 || g.msg_num > g.total_msgs)
+        return false;
+
+    /* How many satellites this message carries comes from the count, not from
+     * the fields: NMEA 4.10 puts a signal ID after the last one. */
+    int n = g.sats_in_view - (g.msg_num - 1) * NMEA_GSV_SATS;
+    if (n > NMEA_GSV_SATS)
+        n = NMEA_GSV_SATS;
+    for (int i = 0; i < n; i++)
+    {
+        const int f = 4 + i * 4; /* PRN, elevation, azimuth, SNR */
+        if (!parts[f])
+            break;
+        const char *snr = field(parts, f + 3);
+        g.sats[i].prn = atoi(parts[f]);
+        g.sats[i].snr = snr[0] ? atoi(snr) : -1;
+        g.count++;
+    }
+
+    *out = g;
+    return true;
+}
+
+bool nmea_parse_gsa(const char *line, nmea_gsa_t *out)
+{
+    char buf[NMEA_MAX_LEN];
+    char *parts[MAX_FIELDS] = {0};
+    if (!split(line, "$GPGSA", buf, parts) || !parts[2])
+        return false;
+
+    nmea_gsa_t g = {0};
+    g.fix_type = atoi(field(parts, 2));
+    for (int i = 0; i < NMEA_GSA_PRNS; i++)
+    {
+        const char *prn = field(parts, 3 + i);
+        if (prn[0])
+            g.used_prn[g.used_count++] = atoi(prn);
+    }
 
     *out = g;
     return true;

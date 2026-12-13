@@ -9,8 +9,11 @@ typedef enum {
   SCREEN_DETAILED,
   SCREEN_MAP,
   SCREEN_ROUTE,
+  SCREEN_GPS,
   SCREEN_COUNT
 } current_screen_t;
+
+#define SCREEN_GPS_SATS 16 /* bars on the GPS screen, = GPS_MAX_SATS */
 
 #define MAP_ZOOM_LEVELS                                                        \
   3 /* scale steps on the map screen, see map_screen.c                         \
@@ -86,6 +89,22 @@ typedef struct {
   float route_total_m, route_remaining_m, route_off_m, route_bearing_deg;
 
   uint8_t map_zoom; /* index into the map scale table in map_screen.c */
+
+  /* GPS screen: receiver diagnostics, copied by ui.c from gps_get_diag().
+   * They are valid with or without a fix. */
+  bool nmea_alive;  /* a good NMEA sentence within the last 3 s */
+  char rmc_status;  /* 'A', 'V', 0 = no $GPRMC yet */
+  uint8_t gga_quality;
+  uint8_t fix_type; /* 1 none, 2 2D, 3 3D, 0 unknown */
+  uint8_t sats_in_view;
+  uint8_t sats_used;
+  uint8_t sat_count;
+  uint8_t sat_prn[SCREEN_GPS_SATS];
+  int8_t sat_snr[SCREEN_GPS_SATS]; /* dB-Hz, -1 = not tracked */
+  bool sat_used[SCREEN_GPS_SATS];
+  uint32_t nmea_ok, nmea_bad;
+  bool ttff_known;
+  uint32_t ttff_s; /* boot to first fix */
 
   current_screen_t current_screen;
 } screen_data_t;
