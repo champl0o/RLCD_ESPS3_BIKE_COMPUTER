@@ -9,33 +9,14 @@ static bool is_moving(double speed_kmh)
     return speed_kmh > MIN_SPEED; // km/h
 }
 
-static void set_initial_position(double lat, double lon, double time)
+/* The fix becomes the anchor; the compound literal also clears the streak, so a
+ * half-made decision from before a break cannot leak into what follows. */
+static void set_anchor(double lat, double lon, double time, bool moving)
 {
-    trip.last_lat = lat;
-    trip.last_lon = lon;
-    trip.dt = time; // Use the provided time in seconds
-    trip.has_last_coordinates = true;
+    trip.chain = (trip_chain_t){
+        .has_anchor = true, .lat = lat, .lon = lon, .time = time, .moving = moving};
 }
 
-static void update_last_position(double lat, double lon)
-{
-    trip.last_lat = lat;
-    trip.last_lon = lon;
-}
-static void update_trip_distance(double lat, double lon)
-{
-    trip.dist_km += haversine_distance(trip.last_lat, trip.last_lon, lat, lon);
-    update_last_position(lat, lon);
-}
-static void update_trip_time(bool moving, double time)
-{
-    double now = time;
-
-    if (moving)
-        trip.moving_time += now - trip.dt;
-    trip.total_time += now - trip.dt;
-    trip.dt = now;
-}
 static void update_trip_average_speed(void)
 {
     if (trip.moving_time > 0)
@@ -45,6 +26,27 @@ static void update_trip_max_speed(double speed_kmh)
 {
     if (speed_kmh > trip.max_speed_kmh)
         trip.max_speed_kmh = speed_kmh;
+}
+
+/* Counts the segment from the anchor to this fix as riding or standing and makes the
+ * fix the new anchor. A riding segment faster than MAX_PLAUSIBLE_KMH is a position
+ * jump: only its time goes into total_time. */
+static void commit_segment(double lat, double lon, double speed_kmh, double time)
+{
+    const double seconds = time - trip.chain.time;
+    trip.total_time += seconds;
+    if (trip.chain.moving)
+    {
+        const double km = haversine_distance(trip.chain.lat, trip.chain.lon, lat, lon);
+        if (km / (seconds / 3600.0) <= MAX_PLAUSIBLE_KMH)
+        {
+            trip.dist_km += km;
+            trip.moving_time += seconds;
+            update_trip_max_speed(speed_kmh);
+        }
+    }
+    update_trip_average_speed();
+    set_anchor(lat, lon, time, trip.chain.moving);
 }
 
 const trip_t *trip_get(void)
@@ -59,33 +61,27 @@ void trip_reset(void)
 
 void trip_break(void)
 {
-    trip.has_last_coordinates = false;
+    trip.chain.has_anchor = false;
 }
 
 void trip_update(double lat, double lon, double speed_kmh, double time, bool valid)
 {
-    if (!valid)
+    if (!valid || speed_kmh > MAX_PLAUSIBLE_KMH)
         return;
-    else if (!trip.has_last_coordinates)
+    if (!trip.chain.has_anchor)
     {
-        set_initial_position(lat, lon, time);
+        set_anchor(lat, lon, time, is_moving(speed_kmh));
         return;
     }
-
-    if (is_moving(speed_kmh))
+    if (is_moving(speed_kmh) != trip.chain.moving)
     {
-
-        update_trip_distance(lat, lon);
-        update_trip_time(true, time);
-        update_trip_average_speed();
-        update_trip_max_speed(speed_kmh);
+        /* Not trusted yet: the anchor stays put, so once the change is confirmed the
+         * whole stretch since it is counted, and if it is not, nothing was. */
+        if (++trip.chain.streak < MOTION_CONFIRM_FIXES)
+            return;
+        trip.chain.moving = !trip.chain.moving;
     }
-    else
-    {
-        update_trip_time(false, time);
-        update_trip_average_speed();
-    }
-    // return trip;
+    commit_segment(lat, lon, speed_kmh, time);
 }
 
 static double haversine_distance(double lat1, double lon1, double lat2, double lon2)
