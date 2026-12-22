@@ -37,3 +37,8 @@ compile_commands.json
 
 # generated tiles and Overpass data
 tools/out/
+
+# personal location data, wherever it lands: map tiles, routes, recorded rides
+*.bkm
+*.gpx
+*.fit
